@@ -4,10 +4,14 @@
 
 面向 **Houdini Solaris (LOPs / OpenUSD)** 的轻量级**非线性刚体动画排程与混合工具**。
 
-![Solaris Motion Mixer 时间线](docs/images/timeline_zh.png)
+[![Solaris Motion Mixer 演示视频](docs/images/demo_poster_zh.jpg)](https://github.com/lggit123/solaris-motion-mixer/releases/download/v2.0.1/solaris_motion_mixer_demo_zh.mp4)
+
+> ▶ **[观看 1080p 演示视频 — 中文版（47s MP4）](https://github.com/lggit123/solaris-motion-mixer/releases/download/v2.0.1/solaris_motion_mixer_demo_zh.mp4)** · **[英文完整版：含 Ctrl+K 切断、叠加层与 MM Box（56s MP4）](https://github.com/lggit123/solaris-motion-mixer/releases/download/v2.0.1/solaris_motion_mixer_demo_en.mp4)**
+> 以家具组装与大量五金安装为例：利用 USD 集合与 `%attribequals` 语法快速准备局部动作，在一个面板内完成排程、接龙、错开、切断与缓动微调。
 
 ## 核心特性
 
+- **天然契合 USD 批量装配场景（如家具/工业拆装动画）** — 上游用 USD 集合（`/Cabinet.collection:dowels`）和 `%attribequals(...)` 语法，几个原生 `Transform` LOP 即可驱动几十件零件与五金的局部安装动作；下游在 Motion Mixer 单面板内完成全部时间排程、接龙、错开、切段与叠层微调。
 - **原生节点参数即唯一真源** — 不保存隐藏数据块或外部工程文件，无需手动点击“更新”。所有排程数据保存在 HDA 参数与原生 `Transform` LOP 上，撤销/重做、`.hip` 存档重开、上游动画重新生成及 USD ROP 组合结构均完全原生兼容。
 - **两个简洁 LOP 节点（Tab 菜单输入 `mm` 即可搜到）**：
   - **`mm_layer`** — 非线性重定时、缓入缓出、倒放、切段合并、多物体错开、逐 prim 时间曲线以及 HDA 内部原生 `Transform` 叠加层。参数面板仅明文显示 `Target`，全部时间编辑在时间线面板完成。
@@ -17,6 +21,8 @@
   - 拖动自动吸附与全高对齐参考线（吸附播放头、其他片段端点、播放范围、原生书签及 `1.0×` 原速时长；按住 `Alt` 临时切换）。
   - 单链空祖先自动合并、折叠组汇总包络条（支持整组拖动）、空白处框选多条时间条、批量编辑、起点递进与接龙（前末+N）错开模式、复制/粘贴时间设置。
   - 内置中英文双语界面。
+
+![Solaris Motion Mixer 时间线](docs/images/timeline_zh.png)
 
 ![MM 工具箱](docs/images/mmbox_zh.png)
 

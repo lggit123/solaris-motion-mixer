@@ -4,10 +4,14 @@
 
 A lightweight, native-first **NLA (Non-Linear Animation) scheduler and rigid-body transform mixer** for **Houdini Solaris (LOPs / OpenUSD)**.
 
-![Solaris Motion Mixer Timeline](docs/images/timeline_en.png)
+[![Solaris Motion Mixer Demo Preview](docs/images/demo_preview_en.gif)](https://github.com/lggit123/solaris-motion-mixer/releases/download/v2.0.1/solaris_motion_mixer_demo_en.mp4)
+
+> ▶ **[Watch Full 1080p Demo Video — English (56s MP4)](https://github.com/lggit123/solaris-motion-mixer/releases/download/v2.0.1/solaris_motion_mixer_demo_en.mp4)** · [中文演示视频 (47s MP4)](https://github.com/lggit123/solaris-motion-mixer/releases/download/v2.0.1/solaris_motion_mixer_demo_zh.mp4)
+> Furniture assembly & batch hardware workflow: USD collections (`/Cabinet.collection:dowels`) + `%attribequals` prep, one-panel NLA choreography, `Ctrl+K` segment cutting, native `Transform` offset layers, and **MM Box** live Bezier easing.
 
 ## Why Solaris Motion Mixer?
 
+- **Built for USD-native batch workflows (e.g., product & furniture assembly)** — Drive dozens of parts or hardware pieces with a handful of upstream `Transform` LOPs using standard Solaris USD patterns (collections, `%attribequals(...)`), then choreograph, stagger, cut, and layer all timing inside one panel.
 - **Native USD & Houdini parameters as the single source of truth** — No hidden JSON blobs, no external project files, no manual "Update" button. Everything lives on standard HDA parameters and native `Transform` LOPs, so Undo/Redo, `.hip` save/reopen, upstream regeneration, and USD ROP composition preservation work natively.
 - **Two clean LOP nodes (search `mm` in Tab menu)**:
   - **`mm_layer`** — Non-linear retiming, easing, reversing, segment cutting/merging, multi-object staggering, per-prim time curves, and internal native `Transform` offset layers. Its parameter pane exposes only `Target`, keeping all timing edits in the timeline panel.
@@ -17,6 +21,8 @@ A lightweight, native-first **NLA (Non-Linear Animation) scheduler and rigid-bod
   - Magnetic snapping with full-height alignment guides (playhead, other clip edges, playback range, native bookmarks, and `1.0×` native speed; hold `Alt` to toggle).
   - Compact single-child ancestor grouping, collapsed group summary bars with whole-group drag, marquee multi-selection, batch editing, and sequence/chain staggering.
   - Built-in English and Chinese UI.
+
+![Solaris Motion Mixer Timeline](docs/images/timeline_en.png)
 
 ![MM Box](docs/images/mmbox_en.png)
 
