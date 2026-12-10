@@ -342,6 +342,7 @@ def add(host, paths=None, selection_provider=None):
         node.parm('primpattern').set(target)
         node.parm('xformdescription').set(node.name())
         node.parm('xforminworldspace').set(False)
+        node.parm('usexformcommonapi').set(False)
         set_output_sampling(node)
         node.setInput(0, endpoint.input(0))
         endpoint.setInput(0, node)

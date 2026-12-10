@@ -31,6 +31,8 @@ def create_correction(lop_node=None, paths=None):
         node = lop_node.parent().createNode('xform', 'correction')
         node.setInput(0, lop_node)
         node.parm('primpattern').set(' '.join(paths))
+        node.parm('xformdescription').set(node.name())
+        node.parm('usexformcommonapi').set(False)
     return node
 
 

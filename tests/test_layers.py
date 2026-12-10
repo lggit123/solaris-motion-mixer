@@ -304,6 +304,7 @@ op = UsdGeom.Xform.Define(hou.pwd().editableStage(), '/Product/Parent').AddTrans
         self.assertEqual(first.evalParmTuple('r'), (0., 0., 0.))
         self.assertEqual(first.evalParmTuple('s'), (1., 1., 1.))
         self.assertEqual(first.evalParm('xforminworldspace'), 0)
+        self.assertEqual(first.evalParm('usexformcommonapi'), 0)
         self.assertEqual(sum(n.type().name() == 'pythonscript' for n in self.host.children()), 2)
         self.assertFalse(self.host.errors())
 

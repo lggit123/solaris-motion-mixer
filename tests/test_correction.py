@@ -31,13 +31,15 @@ class CorrectionTest(unittest.TestCase):
         self.assertIsNone(correction.type().definition())
         self.assertEqual(correction.input(0), self.source)
         self.assertEqual(correction.evalParm('primpattern'), '/A /B')
+        self.assertEqual(correction.evalParm('xformdescription'), correction.name())
+        self.assertEqual(correction.evalParm('usexformcommonapi'), 0)
         self.assertEqual(self.downstream.input(0), self.source)
         self.assertTrue(self.downstream.isDisplayFlagSet())
         self.assertFalse(correction.isDisplayFlagSet())
         self.assertEqual(hou.selectedNodes(), selected)
         defaults = self.network.createNode('xform')
         for parm in correction.parms():
-            if parm.name() not in ('primpattern', 'xformdescription'):
+            if parm.name() not in ('primpattern', 'xformdescription', 'usexformcommonapi'):
                 self.assertEqual(parm.eval(), defaults.parm(parm.name()).eval(), parm.name())
                 self.assertEqual([k.asCode() for k in parm.keyframes()],
                                  [k.asCode() for k in defaults.parm(parm.name()).keyframes()], parm.name())
