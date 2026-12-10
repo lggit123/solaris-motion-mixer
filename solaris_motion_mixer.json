@@ -1,0 +1,21 @@
+{
+  "enable": true,
+  "env": [
+    {
+      "MOTION_MIXER_V2_ROOT": "$HOUDINI_PACKAGE_PATH/solaris-motion-mixer"
+    },
+    {
+      "PYTHONPATH": {
+        "value": "$MOTION_MIXER_V2_ROOT/src",
+        "method": "append"
+      }
+    },
+    {
+      "HOUDINI_PYTHON_PANEL_PATH": {
+        "value": "$MOTION_MIXER_V2_ROOT/python_panels",
+        "method": "append"
+      }
+    }
+  ],
+  "path": "$MOTION_MIXER_V2_ROOT/houdini"
+}

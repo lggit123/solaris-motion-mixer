@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<pythonPanelDocument>
+  <interface name="mmv2_timeline" label="Motion Mixer v2" showNetworkNavigationBar="true">
+    <script><![CDATA[
+from motion_mixer_v2.timeline_chrome import TimelineContainer
+from motion_mixer_v2.strings import tr
+
+_container = None
+_panel = None
+
+def onCreateInterface():
+    global _container, _panel
+    pane = kwargs.get('paneTab')
+    if pane is not None:
+        pane.setLabel(tr('panel_title'))
+    _container = TimelineContainer(context=pane.pwd() if pane is not None else None)
+    _panel = _container.panel
+    return _container
+
+def onDestroyInterface():
+    global _container, _panel
+    if _panel is not None:
+        _panel.dispose()
+        _panel = None
+    _container = None
+
+def onNodePathChanged(node):
+    if _panel is not None:
+        _panel.set_context_node(node)
+
+def onActivateInterface():
+    if _panel is not None:
+        _panel.activate()
+
+def onDeactivateInterface():
+    if _panel is not None:
+        _panel.deactivate()
+]]></script>
+    <includeInPaneTabMenu menu_position="404" create_separator="false"/>
+  </interface>
+  <interface name="mmv2_box" label="MM Box" showNetworkNavigationBar="false">
+    <script><![CDATA[
+from motion_mixer_v2.ease import EaseStrip
+from motion_mixer_v2.strings import tr
+
+def onCreateInterface():
+    pane = kwargs.get('paneTab')
+    if pane is not None:
+        pane.setLabel(tr('ease_panel_title'))
+    return EaseStrip()
+]]></script>
+    <includeInPaneTabMenu menu_position="405" create_separator="false"/>
+  </interface>
+  <interface name="mmv2_ease" label="MM Box" showNetworkNavigationBar="false">
+    <script><![CDATA[
+from motion_mixer_v2.ease import EaseStrip
+from motion_mixer_v2.strings import tr
+
+def onCreateInterface():
+    pane = kwargs.get('paneTab')
+    if pane is not None:
+        pane.setLabel(tr('ease_panel_title'))
+    return EaseStrip()
+]]></script>
+  </interface>
+</pythonPanelDocument>

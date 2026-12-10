@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<shelfDocument>
+  <toolshelf name="motion_mixer_v2" label="Motion Mixer v2">
+    <memberTool name="mmv2_create_correction"/>
+  </toolshelf>
+  <tool name="mmv2_create_correction" label="Create correction for selected objects" icon="LOP_xform">
+    <script scriptType="python"><![CDATA[from motion_mixer_v2.correction import create_correction
+create_correction()
+]]></script>
+  </tool>
+</shelfDocument>
