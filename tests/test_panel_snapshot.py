@@ -775,12 +775,10 @@ class PanelSnapshotTest(unittest.TestCase):
             samples['/A'] = ()
             self.assertEqual(model.default_duration(node, 1), 30)
             stage.HasAuthoredTimeCodeRange = lambda: False
-            self.assertEqual(model.default_duration(node, 1), 100)
+            self.assertEqual(model.default_duration(node, 1), 99)
             stage.HasAuthoredTimeCodeRange = lambda: True
             stage.GetEndTimeCode = lambda: 20
-            self.assertEqual(model.default_duration(node, 1), 100)
-            fake_hou.playbar.playbackRange = lambda: (7, 7)
-            self.assertEqual(model.default_duration(node, 1), 1)
+            self.assertEqual(model.default_duration(node, 1), 99)
 
     def test_ui_comfort_visuals_hud_and_layer_editing_banner(self):
         from motion_mixer_v2 import timeline_gestures as g

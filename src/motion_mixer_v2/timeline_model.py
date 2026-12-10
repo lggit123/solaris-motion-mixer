@@ -375,22 +375,64 @@ def _rows_count_changed(node, **kwargs):
 
 def default_duration(node, index):
     import hou
+    from pxr import Sdf
+    from .output_range import FALLBACK_RANGE, has_valid_stage_range
     source = node.input(0)
     stage = source.stage() if source is not None else None
     if stage is not None:
         target = row_codec.read_field(node, index, 'target')
-        paths = tuple(map(str, hou.LopSelectionRule(target).expandedPaths(stage=stage))) if target.strip() else ()
-        snapshot = read_motion(stage, paths, ancestors=False)
-        times = [time for path in paths if path in snapshot.prims
-                 for attr in snapshot.prims[path].attributes.values() for time in attr.times]
-        if times and max(times) > min(times):
-            return (max(times) - min(times)) * hou.fps() / stage.GetTimeCodesPerSecond()
-        if stage.HasAuthoredTimeCodeRange():
+        paths = (tuple(str(p) for p in hou.LopSelectionRule(target).expandedPaths(stage=stage)
+                       if p != Sdf.Path.absoluteRootPath) if target.strip() else ())
+        if paths:
+            snapshot = read_motion(stage, paths, ancestors=False)
+            times = [time for path in paths if path in snapshot.prims
+                     for attr in snapshot.prims[path].attributes.values() for time in attr.times]
+            if times and max(times) > min(times):
+                return (max(times) - min(times)) * hou.fps() / stage.GetTimeCodesPerSecond()
+        if has_valid_stage_range(stage):
             span = stage.GetEndTimeCode() - stage.GetStartTimeCode()
             if span > 0:
                 return span * hou.fps() / stage.GetTimeCodesPerSecond()
-    first, last = hou.playbar.playbackRange()
-    return max(1.0, last - first)
+    if (hasattr(node, 'parm') and node.parm('outputrangemode') is not None
+            and node.evalParm('outputrangemode') == 1):
+        first, last = node.evalParmTuple('outputrange')
+        if last > first:
+            return float(last - first)
+    return float(FALLBACK_RANGE[1] - FALLBACK_RANGE[0])
+
+
+def _mark_auto_duration(node, index, duration):
+    tracked = dict(node.cachedUserData('mmv2_auto_durations') or {})
+    tracked[index] = float(duration)
+    node.setCachedUserData('mmv2_auto_durations', tracked)
+
+
+def target_changed(kwargs):
+    """Recompute default duration when a manually added empty row gets its first target."""
+    node = kwargs.get('node')
+    parm = kwargs.get('parm')
+    if node is None or parm is None:
+        return
+    indices = parm.multiParmInstanceIndices()
+    if not indices:
+        return
+    index = indices[0]
+    if not row_codec.read_field(node, index, 'target').strip():
+        return
+    if row_codec.read_field(node, index, 'segments') > 0:
+        return
+    tracked = node.cachedUserData('mmv2_auto_durations') or {}
+    current = float(row_codec.read_field(node, index, 'duration'))
+    if current > 0 and index not in tracked:
+        return
+    if index in tracked and abs(current - tracked[index]) > 1e-6:
+        return
+    dur = default_duration(node, index)
+    if abs(dur - current) > 1e-6:
+        row_codec.write_row(node, index, duration=dur)
+    tracked = dict(tracked)
+    tracked.pop(index, None)
+    node.setCachedUserData('mmv2_auto_durations', tracked)
 
 
 def initialize_row(node, index, target):
@@ -417,7 +459,10 @@ def rows_changed(kwargs, selection_provider=None):
             initialize_row(node, index, path)
         for index in pending:
             if index not in empty[:len(paths)]:
-                row_codec.write_row(node, index, duration=default_duration(node, index))
+                dur = default_duration(node, index)
+                row_codec.write_row(node, index, duration=dur)
+                if not row_codec.read_field(node, index, 'target').strip():
+                    _mark_auto_duration(node, index, dur)
         extra = paths[len(empty):]
         if extra and empty:
             start = empty[-1]
@@ -555,17 +600,25 @@ def highlighted_rows(section, paths):
 
 
 def row_layers(section):
-    owners = {row.target.strip(): row.index for row in section.rows
-              if row.target.strip() in row.paths}
+    owners = {
+        row.target.strip(): row.index for row in section.rows
+        if row.target.strip() and (row.target.strip() in row.paths
+                                   or tuple(row.target.split()) != row.paths)
+    }
     grouped = {None: []}
     for layer in section.layers:
-        owner = owners.get(layer.paths[0]) if len(layer.paths) == 1 else None
+        raw = ' '.join(layer.paths).strip()
+        owner = owners.get(raw) if raw in owners else (owners.get(layer.paths[0]) if len(layer.paths) == 1 else None)
         grouped.setdefault(owner, []).append(layer)
     return {index: tuple(values) for index, values in grouped.items()}
 
 
 def layer_intervals(section, layer):
-    owners = {row.target.strip(): row for row in section.rows if row.target.strip() in row.paths}
+    owners = {row.target.strip(): row for row in section.rows if row.target.strip()}
+    raw = ' '.join(layer.paths).strip()
+    if raw in owners:
+        row = owners[raw]
+        return tuple((segment.start, segment.start + segment.duration) for segment in (row.segments or (row,)))
     return tuple((segment.start, segment.start + segment.duration)
                  for path in layer.paths if path in owners
                  for row in (owners[path],) for segment in (row.segments or (row,)))

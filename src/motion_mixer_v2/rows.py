@@ -83,6 +83,10 @@ def parm_templates():
         name = field.name + '#'
         if field.kind == 'string':
             template = hou.StringParmTemplate(name, field.label, 1, default_value=(field.default,))
+            if field.name == 'target':
+                template.setScriptCallback(
+                    'from motion_mixer_v2.timeline_model import target_changed; target_changed(kwargs)')
+                template.setScriptCallbackLanguage(hou.scriptLanguage.Python)
         elif field.kind == 'toggle':
             template = hou.ToggleParmTemplate(name, field.label, default_value=field.default)
         elif field.kind == 'speed':
@@ -90,7 +94,8 @@ def parm_templates():
                 default_expression_language=(hou.scriptLanguage.Python,))
         elif field.kind == 'multiparm':
             segments = [hou.FloatParmTemplate(item.name + '#_#', item.label, 1,
-                                               default_value=(item.default,)) for item in SEGMENT_FIELDS]
+                                               default_value=(item.default,), is_hidden=True)
+                        for item in SEGMENT_FIELDS]
             template = hou.FolderParmTemplate(name, field.label, parm_templates=segments,
                                                folder_type=hou.folderType.MultiparmBlock)
         else:

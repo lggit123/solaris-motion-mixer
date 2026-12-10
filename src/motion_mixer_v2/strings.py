@@ -50,10 +50,12 @@ STRINGS = {
     'selected_only': {'en': 'Selected', 'zh': '仅选中'},
     'snap_toggle': {'en': 'Snap', 'zh': '吸附'},
     'range_input_badge': {'en': 'Range: Input ({first}–{last})', 'zh': '范围：输入 ({first}–{last})'},
+    'range_default_badge': {'en': 'Range: Default ({first}–{last})', 'zh': '范围：默认 ({first}–{last})'},
     'range_manual_badge': {'en': 'Range: Manual ({first}–{last})', 'zh': '范围：手动 ({first}–{last})'},
     'range_dialog_title': {'en': 'Output Frame Range', 'zh': '输出帧范围'},
-    'range_mode_input': {'en': 'From input stage', 'zh': '来自输入舞台'},
+    'range_mode_input': {'en': 'From input stage (default 1–100)', 'zh': '来自输入舞台（无设置时默认 1–100）'},
     'range_mode_manual': {'en': 'Manual', 'zh': '手动'},
+    'copy_timing_segmented_tip': {'en': 'Copy timing is unavailable for segmented clips.', 'zh': '已切段的片段不支持复制时间设置。'},
     'prop_start': {'en': 'Start', 'zh': '起'},
     'prop_duration': {'en': 'Dur', 'zh': '长'},
     'prop_speed': {'en': 'Speed', 'zh': '速'},
@@ -120,11 +122,23 @@ STRINGS = {
     'row': {'en': '{index}  {target}', 'zh': '{index}  {target}'},
     'row_range': {'en': 'Row index is out of range: {index}', 'zh': '行号超出范围：{index}'},
     'single_sample': {
-        'en': 'Row {index} ({target}) has only a sample at the current frame. Retime and time curves cannot change its motion.',
-        'zh': '行 {index}（{target}）的输入只有当前帧的采样，重定时和时间曲线对它无效。'},
+        'en': 'Row {index} ({target}) has a single-frame sample at the current frame. Retime and time curves cannot change its motion.',
+        'zh': '行 {index}（{target}）的输入包含当前帧的单帧采样，重定时和时间曲线对其无效。'},
     'single_sample_source': {
-        'en': 'Row {index} ({target}) has only a sample at the current frame, so retime and time curves cannot change its motion. {source} may be responsible. Bypass it or move it downstream.',
-        'zh': '行 {index}（{target}）的输入只有当前帧的采样，重定时和时间曲线对它无效。可能来自 {source}，请旁路该节点或把它移到本节点下游。'},
+        'en': 'Row {index} ({target}) has a single-frame sample at the current frame, so retime and time curves cannot change its motion. {source} may be responsible — set its Sampling Behavior to Sample Frame Range (multi), or bypass/move it downstream.',
+        'zh': '行 {index}（{target}）的输入包含当前帧的单帧采样，重定时和时间曲线对其无效。可能来自 {source}，请将其 Sampling Behavior 改为 Sample Frame Range（multi），或旁路/移到本节点下游。'},
+    'merge_single_sample': {
+        'en': 'Input {input} ({target}) has only a single sample at the current frame, so its delta is identity.',
+        'zh': '输入 {input}（{target}）只有当前帧的单帧采样，局部增量为零。'},
+    'merge_single_sample_source': {
+        'en': 'Input {input} ({target}) has only a single sample at the current frame, so its delta is identity. {source} may be responsible — set its Sampling Behavior to Sample Frame Range (multi), or add a Cache LOP upstream.',
+        'zh': '输入 {input}（{target}）只有当前帧的单帧采样，局部增量为零。可能来自 {source}，请将其 Sampling Behavior 改为 Sample Frame Range（multi），或在上游加 Cache LOP。'},
+    'row_partial_missing': {
+        'en': 'Row {index}: missing target(s) ignored: {missing}',
+        'zh': '第 {index} 行存在未找到的目标（已忽略）：{missing}'},
+    'row_overlap': {
+        'en': 'Row {index}: {target} overlaps with row {other} (explicit paths take priority; otherwise later row wins).',
+        'zh': '第 {index} 行：{target} 与第 {other} 行目标重叠（显式路径优先，同等匹配后行覆盖）。'},
     'no_input': {'en': 'Connect an input LOP', 'zh': '请连接输入 LOP'},
     'no_selection': {'en': 'Select objects in the scene graph first.', 'zh': '请先在场景图中选择物体。'},
     'selection_skipped': {'en': 'Skipped existing or repeated paths: {paths}', 'zh': '已跳过已有或重复路径：{paths}'},

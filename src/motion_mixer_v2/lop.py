@@ -23,6 +23,7 @@ def localize_merge(node):
 
 def rows_from_node(node, stage, indices=None):
     import hou
+    from pxr import Sdf
     rows = []
     if indices is None:
         indices = range(1, node.evalParm('rows') + 1)
@@ -31,9 +32,9 @@ def rows_from_node(node, stage, indices=None):
         if not target.strip():
             continue
         rule = hou.LopSelectionRule(target)
-        paths = tuple(str(p) for p in rule.expandedPaths(stage=stage))
+        paths = tuple(str(p) for p in rule.expandedPaths(stage=stage)
+                      if p != Sdf.Path.absoluteRootPath)
         if not paths:
-            from pxr import Sdf
             paths = tuple(part for part in target.split() if Sdf.Path.IsValidPathString(part)[0]
                           and Sdf.Path(part).IsAbsolutePath() and Sdf.Path(part).IsPrimPath())
             raise CookError('unresolved', paths=paths, row_index=i, index=i, target=target)
@@ -106,8 +107,11 @@ def cook_retime(python_node):
         rows = [replace(row, paths=tuple(sorted(row.paths, key=order.__getitem__))) for row in rows]
         signature = (source.sessionId(), snapshot.settings) if snapshot.cacheable else None
         input_keys = {path: snapshot.digest((path,)) for path in snapshot.prims} if signature else None
-        warnings = _single_sample_warnings(source, stage, snapshot, zip(row_indices, rows), curves,
+        indexed = list(zip(row_indices, rows))
+        warnings = _single_sample_warnings(source, stage, snapshot, indexed, curves,
                                            first, last)
+        for index, message in _row_conflict_warnings(indexed).items():
+            warnings[index] = f'{warnings[index]}\n{message}' if index in warnings else message
         node.setCachedUserData('mmv2_row_warnings', warnings)
         stored = node.cachedUserData('mmv2_retime_cache')
         if signature is None or stored is None or stored.node_id != node.sessionId() or stored.signature != signature:
@@ -150,12 +154,42 @@ def cook_retime(python_node):
         python_node.addWarning(message)
 
 
+def _row_conflict_warnings(indexed_rows):
+    from pxr import Sdf
+    warnings = {}
+    seen_paths = {}
+    for index, row in indexed_rows:
+        msgs = []
+        matched = set(row.paths)
+        missing_explicit = [
+            part for part in row.target.split()
+            if Sdf.Path.IsValidPathString(part)[0]
+            and Sdf.Path(part).IsAbsolutePath()
+            and Sdf.Path(part).IsPrimPath()
+            and part not in matched
+        ]
+        if missing_explicit:
+            msgs.append(tr('row_partial_missing', index=index, missing=', '.join(missing_explicit)))
+        overlap_with = None
+        overlap_path = None
+        for path in row.paths:
+            if path in seen_paths and overlap_with is None:
+                overlap_with = seen_paths[path]
+                overlap_path = path
+            seen_paths.setdefault(path, index)
+        if overlap_with is not None:
+            msgs.append(tr('row_overlap', index=index, target=overlap_path.rsplit('/', 1)[-1], other=overlap_with))
+        if msgs:
+            warnings[index] = '\n'.join(msgs)
+    return warnings
+
+
 def _single_sample_warnings(source, stage, snapshot, indexed_rows, curves, first, last):
     import hou
     from pxr import Sdf
 
     rate = snapshot.tcps / hou.fps()
-    if stage.HasAuthoredTimeCodeRange():
+    if stage.HasAuthoredTimeCodeRange() and stage.GetEndTimeCode() > stage.GetStartTimeCode():
         identity_start = stage.GetStartTimeCode() / rate
         identity_duration = (stage.GetEndTimeCode() - stage.GetStartTimeCode()) / rate
     else:
@@ -171,7 +205,7 @@ def _single_sample_warnings(source, stage, snapshot, indexed_rows, curves, first
         for path in row.paths:
             ancestors, samples = [], []
             current_path = Sdf.Path(path)
-            while current_path != Sdf.Path.absoluteRootPath:
+            while current_path and current_path != Sdf.Path.absoluteRootPath:
                 prim = snapshot.prims.get(str(current_path))
                 if prim is None:
                     break
@@ -181,16 +215,44 @@ def _single_sample_warnings(source, stage, snapshot, indexed_rows, curves, first
                     break
                 current_path = current_path.GetParentPath()
             authored = [times for times in samples if times]
-            if not authored or any(len(times) != 1 for times in authored):
-                continue
-            current = hou.frame() * rate
-            if any(abs(times[0] - current) > 1e-6 for times in authored):
+            frame = hou.frame()
+            current = frame * rate
+            if not any(len(times) == 1 and (abs(times[0] - current) <= 1e-6 or abs(times[0] - frame) <= 1e-6)
+                       for times in authored):
                 continue
             culprit = _single_sample_source(source, ancestors)
             key = 'single_sample_source' if culprit else 'single_sample'
             warnings[index] = tr(key, index=index, target=path.rsplit('/', 1)[-1], source=culprit)
             break
     return warnings
+
+
+def _merge_single_sample_warnings(sources, snapshots):
+    import hou
+    messages = []
+    seen = set()
+    for index, (source, snapshot) in enumerate(zip(sources, snapshots)):
+        rate = snapshot.tcps / hou.fps()
+        frame = hou.frame()
+        current = frame * rate
+        for path in snapshot.scene_order:
+            prim = snapshot.prims.get(path)
+            if prim is None:
+                continue
+            authored = [attr.times for attr in prim.attributes.values() if attr.times]
+            if not any(len(times) == 1 and (abs(times[0] - current) <= 1e-6 or abs(times[0] - frame) <= 1e-6)
+                       for times in authored):
+                continue
+            culprit = _single_sample_source(source, (path,))
+            if culprit is None:
+                continue
+            key = (index, culprit)
+            if key in seen:
+                continue
+            seen.add(key)
+            messages.append(tr('merge_single_sample_source', input=index + 1, target=path.rsplit('/', 1)[-1], source=culprit))
+            break
+    return messages
 
 
 def _single_sample_source(source, paths):
@@ -271,6 +333,7 @@ def cook_merge(python_node):
                 node.setCachedUserData('mmv2_merge_cache', (key, patch))
             else:
                 node.destroyCachedUserData('mmv2_merge_cache', must_exist=False)
+        merge_warnings = _merge_single_sample_warnings(sources, snapshots)
         del snapshots, inputs
     except ValueError as error:
         if isinstance(error, CookError):
@@ -280,3 +343,5 @@ def cook_merge(python_node):
     with Sdf.ChangeBlock():
         for prim in patch.rootPrims:
             _copy_properties(patch, target, prim)
+    for message in merge_warnings:
+        python_node.addWarning(message)

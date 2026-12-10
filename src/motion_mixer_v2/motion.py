@@ -122,8 +122,11 @@ def read_motion(stage, paths, *, ancestors=True, all_xformables=False):
     requested = set(map(str, paths))
     if ancestors:
         for path in tuple(requested):
-            parent = Sdf.Path(path).GetParentPath()
-            while parent != Sdf.Path.absoluteRootPath:
+            sdf_path = Sdf.Path(path)
+            if not sdf_path or sdf_path == Sdf.Path.absoluteRootPath:
+                continue
+            parent = sdf_path.GetParentPath()
+            while parent and parent != Sdf.Path.absoluteRootPath:
                 requested.add(str(parent))
                 parent = parent.GetParentPath()
     settings = (stage.GetTimeCodesPerSecond(), stage.GetInterpolationType(),

@@ -2,14 +2,20 @@
 
 # Tagged defaults distinguish omitted old defaults from saved manual values on HIP load.
 DEFAULT_EXPRESSIONS = ('int(1) # mmv2 default start', 'int(240) # mmv2 default end')
+FALLBACK_RANGE = (1, 100)
+
+
+def has_valid_stage_range(stage):
+    return (stage is not None and stage.HasAuthoredTimeCodeRange()
+            and stage.GetEndTimeCode() > stage.GetStartTimeCode())
 
 
 def stage_frame_range(stage):
     import hou
-    if stage is not None and stage.HasAuthoredTimeCodeRange():
+    if has_valid_stage_range(stage):
         factor = hou.fps() / stage.GetTimeCodesPerSecond()
         return stage.GetStartTimeCode() * factor, stage.GetEndTimeCode() * factor
-    return hou.contextOption('fstart'), hou.contextOption('fend')
+    return float(FALLBACK_RANGE[0]), float(FALLBACK_RANGE[1])
 
 
 def effective_range(node, stage=None):

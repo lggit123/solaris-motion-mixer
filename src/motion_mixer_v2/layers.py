@@ -322,7 +322,44 @@ def migrate_single_sampling(host):
                 set_output_sampling(node)
 
 
-def add(host, paths=None, selection_provider=None):
+def _resolve_layer_target(host, paths=None, selection_provider=None, pattern=None):
+    import hou
+    from pxr import Sdf
+    if pattern is not None and pattern.strip():
+        source = host.input(0)
+        if source is None:
+            raise ValueError(tr('no_input'))
+        stage = source.stage()
+        if stage is None:
+            raise ValueError('\n'.join(source.errors()) or tr('no_stage'))
+        matched = tuple(str(p) for p in hou.LopSelectionRule(pattern).expandedPaths(stage=stage)
+                        if p != Sdf.Path.absoluteRootPath)
+        if not matched:
+            raise ValueError(tr('missing_paths', paths=pattern.strip()))
+        return pattern.strip(), matched
+    target = selection_target(host, paths, selection_provider)
+    return target, tuple(target.split())
+
+
+def _prim_static_pivot(host, prim_path):
+    from pxr import UsdGeom
+    source = host.input(0)
+    stage = source.stage() if source is not None else None
+    if stage is None:
+        return None
+    prim = stage.GetPrimAtPath(prim_path)
+    if not prim or not prim.IsValid():
+        return None
+    for op in UsdGeom.Xformable(prim).GetOrderedXformOps():
+        if op.GetOpName() == 'xformOp:translate:pivot' and not op.IsInverseOp():
+            if op.GetAttr().GetNumTimeSamples() == 0:
+                val = op.Get()
+                if val is not None and any(abs(float(c)) > 1e-9 for c in val):
+                    return tuple(float(c) for c in val)
+    return None
+
+
+def add(host, paths=None, selection_provider=None, *, pattern=None):
     import hou
     from .migrations import migrate
     migrate(host)
@@ -332,9 +369,10 @@ def add(host, paths=None, selection_provider=None):
         raise ValueError(tr('layers_host_outdated'))
     network = host.node('layers')
     endpoint = network.node('layer_tail')
-    target = selection_target(host, paths, selection_provider)
+    target, matched = _resolve_layer_target(host, paths, selection_provider, pattern=pattern)
     if not target:
         raise ValueError(tr('no_selection'))
+    pivot = _prim_static_pivot(host, matched[0]) if len(matched) == 1 else None
     with hou.undos.group(tr('new_layer')):
         node = network.createNode('xform', 'layer')
         node.setUserData('mmv2_layer', '1')
@@ -343,6 +381,8 @@ def add(host, paths=None, selection_provider=None):
         node.parm('xformdescription').set(node.name())
         node.parm('xforminworldspace').set(False)
         node.parm('usexformcommonapi').set(False)
+        if pivot is not None:
+            node.parmTuple('p').set(pivot)
         set_output_sampling(node)
         node.setInput(0, endpoint.input(0))
         endpoint.setInput(0, node)
@@ -352,12 +392,12 @@ def add(host, paths=None, selection_provider=None):
     return node
 
 
-def add_curve(host, paths=None, selection_provider=None):
+def add_curve(host, paths=None, selection_provider=None, *, pattern=None):
     import hou
     from .migrations import migrate
     migrate(host)
     _require_converted(host)
-    target = selection_target(host, paths, selection_provider)
+    target, _ = _resolve_layer_target(host, paths, selection_provider, pattern=pattern)
     if not target:
         raise ValueError(tr('no_selection'))
     with hou.undos.group(tr('new_curve')):

@@ -51,7 +51,7 @@ def onCreateInterface():
 ]]></script>
     <includeInPaneTabMenu menu_position="405" create_separator="false"/>
   </interface>
-  <interface name="mmv2_ease" label="MM Box" showNetworkNavigationBar="false">
+  <interface name="mmv2_ease" label="MM Box (legacy)" showNetworkNavigationBar="false">
     <script><![CDATA[
 from motion_mixer_v2.ease import EaseStrip
 from motion_mixer_v2.strings import tr

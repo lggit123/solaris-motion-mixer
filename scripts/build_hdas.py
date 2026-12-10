@@ -6,6 +6,46 @@ ROOT = Path(__file__).resolve().parents[1]
 LOCALIZED = ROOT / 'houdini/localized/zh/motion_mixer_v2.hda'
 
 
+MM_LAYER_HELP = """= Solaris Motion Mixer: mm_layer =
+
+Non-linear USD transform retiming, segment cutting, staggering, per-prim time curves,
+and native Transform offset layers inside Houdini Solaris (LOPs).
+
+:tip:
+    Open the **Motion Mixer v2** Python Panel to edit all clip timing interactively.
+    Only `Target` is exposed in the parameter pane.
+
+== Target Syntax ==
+- Click `+item` in the Motion Mixer panel to add selected viewport prims.
+- Or click `+` on **Rows** and enter any Solaris USD prim pattern:
+  - USD Collection: `/Cabinet.collection:dowels`
+  - Attribute match (no quotes around string values): `%attribequals(hw:role, screw)`
+  - Wildcard: `/Cabinet/Panels/*`
+
+== Upstream Sampling ==
+Upstream animated `Transform` LOPs must use **Sampling Behavior = Sample Frame Range (`multi`)**
+so USD time samples exist across the frame range.
+
+== Output Range ==
+When the input stage has no multi-frame timeCode range, Motion Mixer defaults to **1–100**
+(adjustable via the top-right Range button in the Motion Mixer panel).
+"""
+
+MM_STAGE_HELP = """= Solaris Motion Mixer: mm_stage =
+
+Stacks multiple animated USD transform streams by local delta while preserving
+input 0's `xformOpOrder`, pivots, inverses, resetXformStack, references, payloads, and variants.
+
+== Inputs ==
+- **Input 0**: Base stage / rest pose (or first animated stream).
+- **Inputs 1..N**: Additional animated USD transform streams.
+
+:note:
+    Each animated branch should have multi-frame USD time samples
+    (e.g. `Transform` LOP with **Sampling Behavior = Sample Frame Range**).
+"""
+
+
 def build_retime():
     network = hou.node('/stage') or hou.node('/').createNode('lopnet', 'stage')
     node = network.createNode('subnet', 'mmv2_build')
@@ -17,7 +57,7 @@ def build_retime():
     mode.hide(True)
     group.append(mode)
     output_range = hou.IntParmTemplate('outputrange', 'Output frame range', 2,
-        default_value=(1, 240))
+        default_value=(1, 100))
     output_range.setDisableWhen('{ outputrangemode == 0 }')
     output_range.hide(True)
     group.append(output_range)
@@ -30,10 +70,10 @@ def build_retime():
     curves = hou.FolderParmTemplate('curves', 'Time curves',
         folder_type=hou.folderType.MultiparmBlock, parm_templates=(
             hou.StringParmTemplate('curveid#', 'ID', 1, is_hidden=True),
-            hou.StringParmTemplate('curvename#', 'Name', 1),
-            hou.StringParmTemplate('curvepattern#', 'Primitive pattern', 1),
-            hou.ToggleParmTemplate('curvebypass#', 'Bypass'),
-            hou.FloatParmTemplate('mmv2frame#', 'Read frame', 1)))
+            hou.StringParmTemplate('curvename#', 'Name', 1, is_hidden=True),
+            hou.StringParmTemplate('curvepattern#', 'Primitive pattern', 1, is_hidden=True),
+            hou.ToggleParmTemplate('curvebypass#', 'Bypass', is_hidden=True),
+            hou.FloatParmTemplate('mmv2frame#', 'Read frame', 1, is_hidden=True)))
     curves.hide(True)
     group.append(curves)
     collapsed = hou.ToggleParmTemplate('mmv2_collapsed', 'Collapsed')
@@ -70,10 +110,13 @@ def build_retime():
     definition = asset.type().definition()
     definition.addSection('EditableNodes', 'layers')
     definition.addSection('MessageNodes', 'retime layers_warning')
+    definition.addSection('Help', MM_LAYER_HELP)
     for event in ('OnCreated', 'OnLoaded'):
         definition.addSection(event, 'from motion_mixer_v2.migrations import migrate, mark_created\n'
                                      + ('mark_created(kwargs["node"])\n' if event == 'OnCreated' else 'migrate(kwargs["node"])\n')
-                                     + 'from motion_mixer_v2.timeline_model import watch_rows\n'
+                                     + 'from motion_mixer_v2.lop import localize_merge\n'
+                                     'localize_merge(kwargs["node"])\n'
+                                     'from motion_mixer_v2.timeline_model import watch_rows\n'
                                      'from motion_mixer_v2.layers import watch\n'
                                      'watch_rows(kwargs["node"])\n'
                                      'watch(kwargs["node"])\n')
@@ -84,6 +127,24 @@ def build_retime():
     # Keep legacy type name hidden via OPcustomize so saved HIPs load seamlessly.
     definition.copyToHDAFile(hda_path, new_name='mmv2_motion_retime', new_menu_name='mm_layer (legacy)')
     definition.copyToHDAFile(str(LOCALIZED), new_name='mmv2_motion_retime', new_menu_name='mm_layer (legacy)')
+    for name, key in (('outputrange', 'output_range_label'), ('outputrangemode', 'output_range_source')):
+        template = group.find(name)
+        template.setLabel(STRINGS[key]['zh'])
+        if name == 'outputrangemode':
+            template.setMenuLabels(('来自输入舞台', '手动'))
+        group.replace(name, template)
+    rows_folder = group.find('rows')
+    rows_folder.setLabel('行')
+    new_children = []
+    for child_t in rows_folder.parmTemplates():
+        if child_t.name() == 'target#':
+            child_t.setLabel('目标')
+        new_children.append(child_t)
+    rows_folder.setParmTemplates(new_children)
+    group.replace('rows', rows_folder)
+    for item in hou.hda.definitionsInFile(str(LOCALIZED)):
+        if item.nodeTypeName() in ('mm_layer', 'mmv2_motion_retime'):
+            item.setParmTemplateGroup(group, create_backup=False)
 
 
 def save_definition(asset, group):
@@ -107,7 +168,7 @@ def build_merge():
     mode.hide(True)
     group.append(mode)
     output_range = hou.IntParmTemplate('outputrange', 'Output frame range', 2,
-        default_value=(1, 240))
+        default_value=(1, 100))
     output_range.setDisableWhen('{ outputrangemode == 0 }')
     output_range.hide(True)
     group.append(output_range)
@@ -124,6 +185,8 @@ def build_merge():
         hda_file_name=hda_path,
         description='mm_stage', min_num_inputs=2, max_num_inputs=999, create_backup=False)
     definition = asset.type().definition()
+    definition.addSection('MessageNodes', 'merge')
+    definition.addSection('Help', MM_STAGE_HELP)
     for event in ('OnCreated', 'OnLoaded'):
         definition.addSection(event, 'from motion_mixer_v2.migrations import migrate, mark_created\n'
                                      + ('mark_created(kwargs["node"])\n' if event == 'OnCreated' else 'migrate(kwargs["node"])\n')

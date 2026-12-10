@@ -935,8 +935,10 @@ class TimelinePanel(QtWidgets.QWidget):
                                          grad)
                     if bar.width() >= 36:
                         label_txt = _fmt_num(duration)
-                        if bar.width() >= 76 and action_span > 0 and duration > 0 and not row.segments:
-                            speed_val = action_span / duration
+                        seg_span = (action_span * abs(row.segments[index].u1 - row.segments[index].u0)
+                                    if row.segments and index < len(row.segments) else action_span)
+                        if bar.width() >= 76 and seg_span > 0 and duration > 0:
+                            speed_val = seg_span / duration
                             prefix = '◀ ' if row.reverse else ''
                             label_txt = f'{prefix}{label_txt} · {speed_val:.2g}×'
                         elif row.reverse and bar.width() >= 48:
@@ -1683,9 +1685,15 @@ class TimelinePanel(QtWidgets.QWidget):
                 layer_paths = tuple(dict.fromkeys(path for value in selected_rows for path in value.paths))
             else:
                 layer_paths = row.paths
+        layer_pattern = None
+        if part not in ('layer', 'toggle_layer') and row is not None and layer_paths == row.paths:
+            raw_target = row.target.strip()
+            if raw_target and tuple(raw_target.split()) != row.paths:
+                layer_pattern = raw_target
         if part not in ('layer', 'toggle_layer'):
             self._restore_layer_viewer()
         menu = QtWidgets.QMenu(self)
+        menu.setToolTipsVisible(True)
         new_layer = menu.addAction(tr('new_layer'))
         new_layer.setEnabled(bool(layer_paths))
         new_curve = menu.addAction(tr('new_curve'))
@@ -1738,6 +1746,8 @@ class TimelinePanel(QtWidgets.QWidget):
         copy_timing = menu.addAction(tr('copy_timing'))
         paste_timing = menu.addAction(tr('paste_timing'))
         copy_timing.setEnabled(row is not None and not row.segments)
+        if row is not None and row.segments:
+            copy_timing.setToolTip(tr('copy_timing_segmented_tip'))
         paste_timing.setEnabled((len(self._selected_bars) > 1 or row is not None) and _timing_clipboard is not None)
         menu.addSeparator()
         new = menu.addAction(tr('new_row'))
@@ -1773,9 +1783,9 @@ class TimelinePanel(QtWidgets.QWidget):
         chosen = menu.exec(event.globalPos())
         try:
             if chosen is new_layer:
-                layers.add(node, layer_paths)
+                layers.add(node, layer_paths, pattern=layer_pattern)
             elif chosen is new_curve:
-                layers.add_curve(node, layer_paths)
+                layers.add_curve(node, layer_paths, pattern=layer_pattern)
             elif chosen is paste_layer or chosen is paste_curve:
                 layers.paste(node, layer_paths, _clipboard)
             elif chosen is copy_timing:
@@ -2045,21 +2055,25 @@ class TimelinePanel(QtWidgets.QWidget):
             self._queue_refresh()
 
     def _refresh_range(self, fallback_only=False):
-        import hou
-        stage = None
-        if not fallback_only:
-            node = self._target_node()
-            if node is not None:
-                stage = node.stage()
-                if stage is None or not stage.HasAuthoredTimeCodeRange():
-                    source = node.input(0)
-                    stage = source.stage() if source is not None else None
-        self._stage_range = stage is not None and stage.HasAuthoredTimeCodeRange()
-        if self._stage_range:
-            from .output_range import stage_frame_range
-            first, last = stage_frame_range(stage)
+        from .output_range import FALLBACK_RANGE, has_valid_stage_range, stage_frame_range
+        node = self._target_node()
+        if (node is not None and hasattr(node, 'parm')
+                and node.parm('outputrangemode') is not None
+                and node.evalParm('outputrangemode') == 1):
+            self._stage_range = True
+            first, last = (float(v) for v in node.evalParmTuple('outputrange'))
         else:
-            first, last = hou.playbar.frameRange()
+            stage = None
+            if not fallback_only and node is not None and hasattr(node, 'stage'):
+                stage = node.stage()
+                if not has_valid_stage_range(stage):
+                    source = node.input(0) if hasattr(node, 'input') else None
+                    stage = source.stage() if source is not None else None
+            self._stage_range = has_valid_stage_range(stage)
+            if self._stage_range:
+                first, last = stage_frame_range(stage)
+            else:
+                first, last = float(FALLBACK_RANGE[0]), float(FALLBACK_RANGE[1])
         self._display = replace(self._display, first=first, last=last)
         if self._view is not None:
             self._view = self._clamp_view(*self._view)

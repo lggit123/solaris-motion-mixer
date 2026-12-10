@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
 """Run the self-contained headless test suite in both English and Chinese locales."""
+from __future__ import annotations
+
+import glob
 import os
 from pathlib import Path
+import platform
 import shutil
 import subprocess
 import sys
@@ -11,19 +15,38 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def find_hython() -> str:
-    for candidate in (
-        os.environ.get('HYTHON'),
-        str(Path(os.environ['HFS']) / 'bin' / 'hython') if os.environ.get('HFS') else None,
-        shutil.which('hython'),
-        '/opt/hfs22.0.466/bin/hython',
-    ):
-        if candidate and Path(candidate).exists():
-            return candidate
-    raise RuntimeError('hython not found. Set HFS or HYTHON environment variable.')
+    env_hython = os.environ.get('HYTHON')
+    if env_hython and Path(env_hython).exists():
+        return env_hython
+    hfs = os.environ.get('HFS')
+    exe = 'hython.exe' if platform.system() == 'Windows' else 'hython'
+    if hfs:
+        cand = Path(hfs) / 'bin' / exe
+        if cand.exists():
+            return str(cand)
+    which = shutil.which(exe)
+    if which:
+        return which
+    patterns = (
+        ['/opt/hfs22.*/bin/hython', '/opt/hfs*/bin/hython'] if platform.system() == 'Linux' else
+        ['/Applications/Houdini/Houdini22.*/Frameworks/Houdini.framework/Versions/Current/Resources/bin/hython']
+        if platform.system() == 'Darwin' else
+        ['C:/Program Files/Side Effects Software/Houdini 22.*/bin/hython.exe']
+    )
+    for pattern in patterns:
+        matches = sorted(glob.glob(pattern), reverse=True)
+        if matches:
+            return matches[0]
+    raise RuntimeError('hython not found. Set HYTHON=/path/to/hython or HFS=/path/to/houdini.')
 
 
 def main():
     hython = find_hython()
+    ver = subprocess.run([hython, '-c', 'import hou; print(hou.applicationVersionString())'],
+                         text=True, capture_output=True)
+    ver_str = ver.stdout.strip().splitlines()[-1] if ver.returncode == 0 and ver.stdout.strip() else 'unknown'
+    print(f'Using hython: {hython} (Houdini {ver_str})', flush=True)
+
     failed = False
     prefs = tempfile.TemporaryDirectory(prefix='mmv2-public-prefs-')
     try:
@@ -35,7 +58,7 @@ def main():
                 LANG=locale,
                 QT_QPA_PLATFORM='offscreen',
                 HOUDINI_USER_PREF_DIR=str(Path(prefs.name) / '__HVER__'),
-                HOUDINI_PATH=f'{ROOT / "houdini"}:&',
+                HOUDINI_PATH=os.pathsep.join((str(ROOT / 'houdini'), '&')),
                 PYTHONPATH=os.pathsep.join((str(ROOT / 'src'), str(ROOT))),
             )
             print(f'\n=== {locale} ===', flush=True)

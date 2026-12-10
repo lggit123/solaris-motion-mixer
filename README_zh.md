@@ -4,9 +4,9 @@
 
 面向 **Houdini Solaris (LOPs / OpenUSD)** 的轻量级**非线性刚体动画排程与混合工具**。
 
-[![Solaris Motion Mixer 演示视频](docs/images/demo_poster_zh.jpg)](https://github.com/lggit123/solaris-motion-mixer/releases/download/v2.0.1/solaris_motion_mixer_demo_zh.mp4)
+[![Solaris Motion Mixer 演示视频](docs/images/demo_poster_zh.jpg)](https://github.com/lggit123/solaris-motion-mixer/releases/download/v2.0.2/solaris_motion_mixer_demo_zh.mp4)
 
-> ▶ **[观看 1080p 演示视频 — 中文版（47s MP4）](https://github.com/lggit123/solaris-motion-mixer/releases/download/v2.0.1/solaris_motion_mixer_demo_zh.mp4)** · **[英文完整版：含 Ctrl+K 切断、叠加层与 MM Box（56s MP4）](https://github.com/lggit123/solaris-motion-mixer/releases/download/v2.0.1/solaris_motion_mixer_demo_en.mp4)**
+> ▶ **[观看 1080p 演示视频 — 中文版（47s MP4）](https://github.com/lggit123/solaris-motion-mixer/releases/download/v2.0.2/solaris_motion_mixer_demo_zh.mp4)** · **[英文完整版：含 Ctrl+K 切断、叠加层与 MM Box（56s MP4）](https://github.com/lggit123/solaris-motion-mixer/releases/download/v2.0.2/solaris_motion_mixer_demo_en.mp4)**
 > 以家具组装与大量五金安装为例：利用 USD 集合与 `%attribequals` 语法快速准备局部动作，在一个面板内完成排程、接龙、错开、切断与缓动微调。
 
 ## 核心特性
@@ -45,10 +45,15 @@
 python3 install.py
 ```
 
+默认按原位路径引用安装，请勿移动或删除解压目录；如希望安装后可以随意清理下载目录，请加 `--copy` 复制安装到 Houdini 的 `packages/` 目录。
+
 常用参数：
 
 ```bash
-# 持久指定中文或英文界面
+# 复制插件到 Houdini packages/（安装后可删除原下载目录）
+python3 install.py --copy
+
+# 持久指定中文或英文界面（--lang auto 恢复自动跟随系统/Houdini 语言）
 python3 install.py --lang zh
 python3 install.py --lang en
 
@@ -63,7 +68,7 @@ python3 install.py --uninstall
 
 ### 方式二：便携手动安装
 
-1. 将整个 `solaris-motion-mixer` 文件夹放入 Houdini 的 `packages/` 目录（例如 `~/houdini22.0/packages/solaris-motion-mixer`）。
+1. 将本文件夹放入 Houdini 的 `packages/` 目录，并确保目录名为 **`solaris-motion-mixer`**（若通过 GitHub *Download ZIP* 下载，请先将 `solaris-motion-mixer-main` 重命名为 `solaris-motion-mixer`，例如 `~/houdini22.0/packages/solaris-motion-mixer`）。
 2. 将 `solaris_motion_mixer.json` 复制到 `~/houdini22.0/packages/` 根目录。
 3. 重启 Houdini。
 
@@ -71,11 +76,24 @@ python3 install.py --uninstall
 
 ## 快速上手
 
-1. 在 `/stage`（Solaris）按 `Tab` 输入 **`mm`**，创建 **`mm_layer`**（需要合并多条动画流时创建 **`mm_stage`**）。
-2. 将上游 USD 动画接入 `mm_layer` 并选中该节点。
-3. 打开 Python Panel，选择 **Motion Mixer v2**（可在动画编辑器旁另开 **MM Box / MM 工具箱** 辅助批量调关键帧缓动）。
-4. 在视口选中一个或多个物体，点击面板左上角 **`+item`** 添加到时间线。
-5. 拖动条身移动、拖动两端或 `Shift + 中键` 伸缩时长、拖动顶部小三角调缓入缓出；右键片段可切段、合并、添加原生叠加层或时间曲线、复制/粘贴时间设置。
+1. **上游 USD 动画采样**：上游带动画的 `Transform` LOP 请将 **Sampling Behavior** 设为 **`Sample Frame Range`**（`multi`），确保 USD 输出多帧时间采样。
+2. 在 `/stage`（Solaris）按 `Tab` 输入 **`mm`**，创建 **`mm_layer`**（需要合并多条动画流时创建 **`mm_stage`**）。
+3. 将上游 USD 动画接入 `mm_layer` 并选中该节点（或把显示标志设在它上面）。
+4. 打开 Python Panel，选择 **Motion Mixer v2**（可在动画编辑器旁另开 **MM Box / MM 工具箱** 辅助批量调关键帧缓动）。
+5. **添加目标**：
+   - **视口选物体**：在视口选中一个或多个物体，点击面板左上角 **`+item`** 添加到时间线。
+   - **USD 集合 / 属性语法**：在 `mm_layer` 参数面板的 **行（Rows）** 点 **`+`**，在 **目标（Target）** 中直接填入任意 Solaris 原生 USD 语法（会自动按源动画时长初始化为 `1.0×`）：
+     - USD 集合：`/Cabinet.collection:dowels`
+     - 属性匹配（**字符串值不加引号**）：`%attribequals(hw:role, screw)`
+     - 通配符：`/Cabinet/Panels/*`
+6. 拖动条身移动、拖动两端或 `Shift + 中键` 伸缩时长、拖动顶部小三角调缓入缓出；右键片段可切段、合并、添加原生叠加层或时间曲线、复制/粘贴时间设置。
+7. **默认输出帧范围**：当输入舞台没有设置多帧 timeCode 范围（或只有单帧）时，时间线和输出默认取 **1–100 帧**，可随时点击面板右上角 **范围** 按钮修改。
+
+### 使用提示
+
+- **上游重算**：上游修改动作后输出自动跟随；已有片段的时长保持你的排程设定不变。
+- **`mm_stage` 叠加语义**：同一物体上第一条含动画的输入提供基准姿态，后续动画输入按局部增量叠加；请确保每路动画分支均有完整多帧采样。
+- **叠加层高速旋转**：内置原生 `Transform` 叠加层默认 `Use XformCommonAPI = False`（避免四元数翻转与欧拉角跳变）；若存在极速旋转（如单帧 >90°）且需子帧运动模糊，请在对应叠加层节点勾选 **Subframe Sampling**。
 
 ---
 
@@ -111,10 +129,10 @@ python3 install.py --uninstall
 
 ## 开发与测试
 
-使用 Houdini 的 `hython` 运行自包含无界面测试套件（中英文双环境）：
+使用 Houdini 的 `hython` 运行自包含无界面测试套件（中英文双环境；若 `hython` 不在 `PATH` 中可指定 `HYTHON` 或 `HFS`）：
 
 ```bash
-python3 scripts/run_tests.py
+HYTHON=/opt/hfs22.0/bin/hython python3 scripts/run_tests.py
 ```
 
 重新构建中英文 HDA：

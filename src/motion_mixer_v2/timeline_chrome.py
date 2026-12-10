@@ -175,8 +175,10 @@ class TimelineContainer(QtWidgets.QWidget):
                 last = int(round(self.panel._display.last))
                 if sec.output_mode == 'manual':
                     self.range_btn.setText(tr('range_manual_badge', first=sec.output_range[0], last=sec.output_range[1]))
-                else:
+                elif self.panel._stage_range:
                     self.range_btn.setText(tr('range_input_badge', first=first, last=last))
+                else:
+                    self.range_btn.setText(tr('range_default_badge', first=first, last=last))
                 self.range_btn.setEnabled(True)
             else:
                 self.range_btn.setText('')
@@ -287,12 +289,19 @@ class TimelineContainer(QtWidgets.QWidget):
         sec = sections[0]
         first = sec.output_range[0] if sec.output_mode == 'manual' else int(round(self.panel._display.first))
         last = sec.output_range[1] if sec.output_mode == 'manual' else int(round(self.panel._display.last))
-        dlg = _RangeDialog(sec.output_mode, first, last, self)
+        # When falling back to default 1-100 (no authored stage range), open ready to edit Manual directly.
+        initial_mode = 'manual' if (sec.output_mode == 'manual' or not self.panel._stage_range) else 'input'
+        dlg = _RangeDialog(initial_mode, first, last, self)
         if dlg.exec() == QtWidgets.QDialog.DialogCode.Accepted:
             node = hou.nodeBySessionId(sec.node_id)
             if node is not None:
                 try:
-                    model.set_output_range(node, dlg.mode.currentData(), dlg.first.value(), dlg.last.value())
+                    mode = dlg.mode.currentData()
+                    if mode == 'manual':
+                        model.set_output_range(node, mode, dlg.first.value(), dlg.last.value())
+                    else:
+                        model.set_output_range(node, mode)
+                    self.panel._view = None
                     self.panel.refresh()
                 except Exception as error:
                     QtWidgets.QMessageBox.warning(self, tr('errors'), str(error))

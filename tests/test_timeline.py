@@ -1436,6 +1436,7 @@ for path in ('/Product/A', '/Else/B', '/Product/C', '/Unscheduled'):
     op.Set(10., 25)
 ''')
         self.retime.parm('rows').set(3)
+        self.retime.parm('outputrangemode').set(0)
         for index, target in enumerate(targets, 1):
             self.retime.setParms({f'target{index}': target, f'duration{index}': 24})
         panel = TimelinePanel(root=self.retime)
@@ -1705,6 +1706,7 @@ op.Set(10., 25)
         old_playback = hou.playbar.playbackRange()
         self.addCleanup(hou.playbar.setPlaybackRange, *old_playback)
         self.addCleanup(hou.playbar.setFrameRange, *old_global)
+        self.retime.parm('outputrangemode').set(0)
         hou.playbar.setFrameRange(-100, 1000)
         hou.playbar.setPlaybackRange(1, 100)
         callbacks = hou.contextOptionChangeCallbacks()
@@ -1719,8 +1721,8 @@ op.Set(10., 25)
                 patch.object(model, 'collect', side_effect=AssertionError('range change rebuilt rows')):
             hou.playbar.setPlaybackRange(-50, 500)
             app.processEvents()
-            self.assertEqual(panel._layout()[1], -100)
-            self.assertEqual((panel._display.first, panel._display.last), (-100, 1000))
+            self.assertEqual(panel._layout()[1], 1.0)
+            self.assertEqual((panel._display.first, panel._display.last), (1.0, 100.0))
         self.assertEqual((self.source.cookCount(), self.retime.cookCount(),
                           self.retime.node('retime').cookCount()), counts)
         old_frame = hou.frame()
@@ -1739,46 +1741,47 @@ op.Set(10., 25)
         self.assertEqual(hou.contextOptionChangeCallbacks(), callbacks)
         hou.playbar.setPlaybackRange(-80, 600)
         app.processEvents()
-        self.assertEqual((panel._display.first, panel._display.last), (-100, 1000))
+        self.assertEqual((panel._display.first, panel._display.last), (1.0, 100.0))
         panel.activate()
-        self.assertEqual((panel._display.first, panel._display.last), (-100, 1000))
+        self.assertEqual((panel._display.first, panel._display.last), (1.0, 100.0))
         self.assertEqual(len(hou.contextOptionChangeCallbacks()), len(callbacks) + 1)
         panel.dispose()
         self.assertEqual(hou.contextOptionChangeCallbacks(), callbacks)
         hou.playbar.setPlaybackRange(-90, 700)
         app.processEvents()
-        self.assertEqual((panel._display.first, panel._display.last), (-100, 1000))
+        self.assertEqual((panel._display.first, panel._display.last), (1.0, 100.0))
 
     def test_view_clamps_zoom_pan_and_range_changes(self):
         from PySide6 import QtWidgets
         from motion_mixer_v2.timeline_panel import TimelinePanel
         TimelineModelTest.qt_app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
-        with patch.object(hou.playbar, 'frameRange', return_value=(1, 101)) as frame_range:
-            panel = TimelinePanel(root=self.retime)
-            self.addCleanup(panel.close)
-            panel.resize(1000, 300)
+        self.retime.parm('outputrangemode').set(1)
+        self.retime.parmTuple('outputrange').set((1, 101))
+        panel = TimelinePanel(root=self.retime)
+        self.addCleanup(panel.close)
+        panel.resize(1000, 300)
+        panel._fit()
+        self.assertEqual(panel._view, (1, 101))
+        width = panel.width() - panel._label_width
+        for x in (panel._label_width, panel.width() - 1):
             panel._fit()
+            panel._zoom(x, 2)
+            first, last = panel._view
+            self.assertAlmostEqual(last - first, 50)
+            self.assertGreaterEqual(first, 1)
+            self.assertLessEqual(last, 101)
+            panel._zoom(x, 0.01)
             self.assertEqual(panel._view, (1, 101))
-            width = panel.width() - panel._label_width
-            for x in (panel._label_width, panel.width() - 1):
-                panel._fit()
-                panel._zoom(x, 2)
-                first, last = panel._view
-                self.assertAlmostEqual(last - first, 50)
-                self.assertGreaterEqual(first, 1)
-                self.assertLessEqual(last, 101)
-                panel._zoom(x, 0.01)
-                self.assertEqual(panel._view, (1, 101))
-            self.assertEqual(panel._clamp_view(-200, -150), (1, 51))
-            self.assertEqual(panel._clamp_view(200, 250), (51, 101))
-            panel._view = (70, 90)
-            frame_range.return_value = (1, 80)
-            panel._on_playbar_event(hou.playbarEvent.GlobalFrameRangeChanged, 1)
-            self.assertEqual(panel._view, (60, 80))
-            frame_range.return_value = (10, 20)
-            panel._on_playbar_event(hou.playbarEvent.GlobalFrameRangeChanged, 1)
-            self.assertEqual(panel._view, (10, 20))
-            self.assertAlmostEqual(panel._layout()[2], width / 10)
+        self.assertEqual(panel._clamp_view(-200, -150), (1, 51))
+        self.assertEqual(panel._clamp_view(200, 250), (51, 101))
+        panel._view = (70, 90)
+        self.retime.parmTuple('outputrange').set((1, 80))
+        panel._refresh_range()
+        self.assertEqual(panel._view, (60, 80))
+        self.retime.parmTuple('outputrange').set((10, 20))
+        panel._refresh_range()
+        self.assertEqual(panel._view, (10, 20))
+        self.assertAlmostEqual(panel._layout()[2], width / 10)
 
     def test_view_uses_configure_layer_range_and_reclamps_on_edit(self):
         from PySide6 import QtWidgets
@@ -1793,36 +1796,36 @@ op.Set(10., 25)
                            'setstarttime': True, 'starttime': 2,
                            'setendtime': True, 'endtime': 240})
         self.retime.setInput(0, metadata)
-        with patch.object(hou.playbar, 'frameRange', return_value=(-100, 500)):
-            panel = TimelinePanel(root=self.retime)
-            self.addCleanup(panel.close)
-            factor = hou.fps() / 48
-            self.assertEqual((panel._display.first, panel._display.last), (2 * factor, 240 * factor))
-            original_stage = hou.LopNode.stage
-            with patch.object(hou.LopNode, 'stage', lambda node: None if node == self.retime else original_stage(node)):
-                panel._refresh_range()
-            self.assertEqual((panel._display.first, panel._display.last), (2 * factor, 240 * factor))
-            panel._fit()
-            panel._view = (180 * factor, 230 * factor)
-            metadata.parm('endtime').set(120)
-            for _ in range(8):
-                app.processEvents()
-            self.assertEqual((panel._display.first, panel._display.last), (2 * factor, 120 * factor))
-            self.assertEqual(panel._view, (70 * factor, 120 * factor))
-            metadata.parm('setstarttime').set(False)
-            metadata.parm('setendtime').set(False)
-            for _ in range(8):
-                app.processEvents()
-            self.assertEqual((panel._display.first, panel._display.last), (-100, 500))
+        self.retime.parm('outputrangemode').set(0)
+        panel = TimelinePanel(root=self.retime)
+        self.addCleanup(panel.close)
+        factor = hou.fps() / 48
+        self.assertEqual((panel._display.first, panel._display.last), (2 * factor, 240 * factor))
+        original_stage = hou.LopNode.stage
+        with patch.object(hou.LopNode, 'stage', lambda node: None if node == self.retime else original_stage(node)):
+            panel._refresh_range()
+        self.assertEqual((panel._display.first, panel._display.last), (2 * factor, 240 * factor))
+        panel._fit()
+        panel._view = (180 * factor, 230 * factor)
+        metadata.parm('endtime').set(120)
+        for _ in range(8):
+            app.processEvents()
+        self.assertEqual((panel._display.first, panel._display.last), (2 * factor, 120 * factor))
+        self.assertEqual(panel._view, (70 * factor, 120 * factor))
+        metadata.parm('setstarttime').set(False)
+        metadata.parm('setendtime').set(False)
+        for _ in range(8):
+            app.processEvents()
+        self.assertEqual((panel._display.first, panel._display.last), (1.0, 100.0))
 
     def test_playbar_events_refresh_only_ranges_and_unregister_on_deactivate(self):
         from PySide6 import QtWidgets
         from motion_mixer_v2.timeline_panel import TimelinePanel
         TimelineModelTest.qt_app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
         callbacks = []
+        self.retime.parm('outputrangemode').set(0)
         with patch.object(hou.playbar, 'addEventCallback', side_effect=callbacks.append), \
-                patch.object(hou.playbar, 'removeEventCallback', side_effect=callbacks.remove), \
-                patch.object(hou.playbar, 'frameRange', return_value=(-50, 500)):
+                patch.object(hou.playbar, 'removeEventCallback', side_effect=callbacks.remove):
             panel = TimelinePanel(root=self.retime)
             self.addCleanup(panel.close)
             panel.activate()
@@ -1834,7 +1837,7 @@ op.Set(10., 25)
                     with self.subTest(event=event):
                         panel._display = type(panel._display)()
                         callbacks[0](event, 1.)
-                        self.assertEqual((panel._display.first, panel._display.last), (-50, 500))
+                        self.assertEqual((panel._display.first, panel._display.last), (1.0, 100.0))
                 self.assertEqual(refresh.call_count, 2)
                 self.assertEqual(update.call_count, 2)
                 counts = (self.source.cookCount(), self.retime.cookCount(), self.retime.node('retime').cookCount())
